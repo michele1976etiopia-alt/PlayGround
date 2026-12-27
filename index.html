@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Block Pursuit</title>
+  <style>
+    :html,body{height:100%;overflow:hidden}*{box-sizing:border-box}body{margin:0;background:#0a0d12;color:#fff;font-family:Impact,"Arial Black",sans-serif;user-select:none;touch-action:none}.hud{position:fixed;z-index:5;inset:22px 24px auto;display:flex;justify-content:space-between;pointer-events:none}.wanted{color:#ffd44a;font-size:24px;text-shadow:2px 2px #111}.wanted span{color:#fff;letter-spacing:5px}.stats{text-align:right;font-family:monospace;font-size:14px;line-height:1.6;text-transform:uppercase}.stats b{color:#5de0b5}.controls{position:fixed;z-index:7;bottom:24px;display:flex;gap:12px}.controls.left{left:24px}.controls.right{right:24px}.pad{width:76px;height:76px;border:2px solid rgba(255,255,255,.5);border-radius:50%;background:rgba(10,13,18,.72);color:#fff;font-size:24px;touch-action:none}.pad:active{background:rgba(255,200,70,.55)}canvas{display:block;width:100vw;height:100vh}.message{position:fixed;z-index:8;left:50%;top:42%;transform:translate(-50%,-50%);text-align:center;text-shadow:3px 3px #111;pointer-events:auto}.message h1{margin:0;font-size:56px;letter-spacing:2px}.message p{font-family:monospace;font-size:14px}.message button{border:0;border-radius:4px;padding:13px 22px;background:#ffd44a;color:#111;font:900 16px monospace;text-transform:uppercase;cursor:pointer}.hidden{display:none}@media(max-width:700px){.hud{inset:12px 12px auto}.wanted{font-size:18px}.controls{bottom:14px}.left{left:12px}.right{right:12px}.pad{width:62px;height:62px}.message h1{font-size:38px}.stats{font-size:11px}}</style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div class="hud"><div class="wanted">WANTED <span id="stars">★★★★★</span></div><div class="stats"><div>SCORE <b id="score">000000</b></div><div id="speed">000 MPH</div></div></div>
+  <div class="controls left"><button class="pad" id="left">◀</button><button class="pad" id="right">▶</button></div>
+  <div class="controls right"><button class="pad" id="brake">▼</button><button class="pad" id="gas">▲</button></div>
+  <div class="message" id="message"><h1 id="title">BLOCK PURSUIT</h1><p id="subtitle">Drive the red car • Escape the police • 60 seconds</p><button id="start">Start Chase</button></div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,dpr,playing=false,gameOver=false;const keys={};
+const world={w:720,h:720};
+let player={x:360,y:610,a:-Math.PI/2,v:0,r:15},pursuers=[],particles=[],score=0,time=60,shakes=0;
+for(let i=0;i<4;i++){let side=i%2?1:-1;pursuers.push({x:360+side*(70+(i%2)*130),y:610+(i%2?150:-150),a:-Math.PI/2,v:70+i*8,r:15,hit:0})}
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+function reset(){player={x:360,y:610,a:-Math.PI/2,v:0,r:15};pursuers=[];particles=[];score=0;time=60;shakes=0;gameOver=false;playing=true;for(let i=0;i<4;i++){let side=i%2?1:-1;pursuers.push({x:360+side*(70+(i%2)*130),y:610+(i%2?150:-150),a:-Math.PI/2,v:70+i*8,r:15,hit:0})}document.getElementById('message').classList.add('hidden')}
+function bind(id,key){const el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.prevent;keys[key]=true});el.addEventListener('pointerup',()=>keys[key]=false);el.addEventListener('pointercancel',()=>keys[key]=false)}
+bind('left','left');bind('right','right');bind('brake','brake');bind('gas','gas');
+addEventListener('keydown',e=>{keys[e.key.toLower? e.key.toLowerCase():e.key]=true;if(e.key==' '&&(!playing||gameOver))reset()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.getElementById('start').onclick=reset;
+function roadBoxes(){return [{x:0,y:0,w:210,h:720},{x:510,y:0,w:210,h:720},{x:210,y:0,w:300,h:190},{x:210,y:530,w:300,h:190}]}
+function outside(x,y){if(x<18||x>world.w-18||y<18||y>world.h-18)return true;for(const b of roadBoxes()){if(x>b.x&&x<b.x+b.w&&y>b.y&&y<b.y+b.h)return false}return true}
+function update(dt){if(!playing)return;time-=dt;if(time<=0){win();return}score+=dt*12;
+ const forward=keys.arrowup||keys.w||keys.gas,back=keys.arrowdown||keys.s||keys.brake,left=keys.arrowleft||keys.a, right=keys.arrowright||keys.d;
+ if(forward)player.v+=190*dt;if(back)player.v-=260*dt;player.v*=Math.pow(.985,dt*60);player.v=Math.max(-90,Math.min(240,player.v));
+ if(left)player.a-=2.1*dt*(.35+Math.abs(player.v)/240);if(right)player.a+=2.1*dt*(.35+Math.abs(player.v)/240);
+ player.x+=Math.cos(player.a)*player.v*dt;player.y+=Math.sin(player.a)*player.v*dt;
+ if(outside(player.x,player.y)){player.v*=-.25;player.x-=Math.cos(player.a)*25*dt;player.y-=Math.sin(player.a)*25*dt;shakes=5}
+ pursuers.forEach(p=>{let dx=player.x-p.x,dy=player.y-p.y,target=Math.atan2(dy,dx),letTurn=((target-p.a+Math.PI*3)%(Math.PI*2))-Math.PI;p.a+=Math.max(-1.9*dt,Math.min(1.9*dt,letTurn));p.v+=((120+time*1.2)-p.v)*dt;p.x+=Math.cos(p.a)*p.v*dt;p.y+=Math.sin(p.a)*p.v*dt;if(outside(p.x,p.y)){p.a+=Math.PI*.7;p.v*=.5}let d=Math.hypot(player.x-p.x,player.y-p.y);if(d<28){player.v*=.72;p.v*=.55;shakes=8;score-=dt*40;if(p.hit<0)p.hit=.4;p.hit-=dt;if(score<0)lose()}})
+}
+function win(){playing=false;gameOver=true;document.getElementById('title').textContent='CHASE ESCAPED';document.getElementById('subtitle').textContent='You lost the squad • Final score '+Math.floor(score);document.getElementById('start').textContent='Chase Again';document.getElementById('message').classList.remove('hidden')}
+function lose(){playing=false;gameOver=true;document.getElementById('title').textContent='BUSTED';document.getElementById('subtitle').textContent='The city caught up to you • Score '+Math.floor(Math.max(score,0));document.getElementById('start').textContent='Retry';document.getElementById('message').classList.remove('hidden')}
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+function drawBuilding(x,y,w,h,accent='#e9aa5d'){ctx.fillStyle='#242a31';ctx.fillRect(x,y,w,h);ctx.fillStyle='#171b20';ctx.fillRect(x+5,y+5,w-10,h-10);ctx.fillStyle=accent;for(let yy=y+18;yy<y+h-10;yy+=28)for(let xx=x+16;xx<x+w-10;xx+=28){ctx.fillStyle=(xx+yy)%3?'#f1d18b':'#5b7c91';ctx.fillRect(xx,yy,10,13)}}
+function draw(){ctx.save();ctx.clearRect(0,0,W,H);const sx=(Math.random()-.5)*shakes,sy=(Math.random()-.5)*shakes;shakes*=.8;ctx.translate(W/2-player.x+sx,H/2-player.y+sy);ctx.fillStyle='#56605c';ctx.fillRect(-500,-500,1720,1720);
+ // block grid roads
+ ctx.fillStyle='#30343a';ctx.fillRect(-500,210,1720,320);ctx.fillRect(210,-500,300,1720);
+ ctx.fillStyle='#25292e';ctx.fillRect(-500,0,1720,210);ctx.fillRect(-500,530,1720,690);ctx.fillRect(0,-500,210,1720);ctx.fillRect(510,-500,210,1720);
+ // crosswalk and lane marks
+ ctx.strokeStyle='#c8b978';ctx.lineWidth=3;ctx.setLineDash([18,16]);ctx.beginPath();ctx.moveTo(-500,360);ctx.lineTo(1220,360);ctx.moveTo(360,-500);ctx.lineTo(360,1220);ctx.stroke();ctx.setLineDash([]);
+ ctx.strokeStyle='#d9c56a';ctx.lineWidth=2;for(let x=-450;x<1200;x+=55){ctx.beginPath();ctx.moveTo(x,205);ctx.lineTo(x+22,205);ctx.moveTo(x,535);ctx.lineTo(x+22,535);ctx.stroke()}for(let y=-450;y<1200;y+=55){ctx.beginPath();ctx.moveTo(205,y);ctx.lineTo(205,y+22);ctx.moveTo(515,y);ctx.lineTo(515,y+22);ctx.stroke()}
+ // buildings
+ drawBuilding(-220,-220,430,430,'#d88b61');drawBuilding(510,-220,430,430,'#568b8d');drawBuilding(-220,530,430,430,'#b77a62');drawBuilding(510,530,430,430,'#638b60');
+ drawBuilding(-80,-80,290,290,'#a99d76');drawBuilding(510,-80,270,290,'#9d7654');drawBuilding(-80,530,290,290,'#6f7d76');drawBuilding(510,530,270,290,'#6e7e9d');
+ // street props
+ ctx.fillStyle='#e6d55e';ctx.fillRect(340,180,40,12);ctx.fillRect(340,528,40,12);ctx.fillRect(180,340,12,40);ctx.fillRect(528,340,12,40);
+ // cars
+ drawCar(player.x,player.y,player.a,'#ce3f32',true);pursuers.forEach(p=>drawCar(p.x,p.y,p.a,'#ecf0ed',false));ctx.restore();
+}
+function drawCar(x,y,a,color,playerCar){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(-14,-10,30,24);ctx.fillStyle='#111';ctx.fillRect(-10,-17,7,5);ctx.fillRect(7,-17,7,5);ctx.fillRect(-10,12,7,5);ctx.fillRect(7,12,7,5);ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(17,0);ctx.lineTo(9,-12);ctx.lineTo(-11,-12);ctx.lineTo(-17,-7);ctx.lineTo(-17,7);ctx.lineTo(-11,12);ctx.lineTo(9,12);ctx.closePath();ctx.fill();ctx.fillStyle='#4a626a';ctx.fillRect(-5,-10,10,5);ctx.fillRect(-8,6,13,5);if(!playerCar){ctx.fillStyle='#176eb2';ctx.fillRect(-9,-12,18,5);ctx.fillStyle='#ed332d';ctx.fillRect(-9,7,18,5)}else{ctx.fillStyle='#fff5b0';ctx.fillRect(15,-8,3,5);ctx.fillRect(15,3,3,5)}ctx.restore()}
+function loop(t){const dt=Math.min((t-(loop.last||t))/1000,.033);loop.last=t;update(dt);draw();const stars=time<42?4:time<24?3:time<12?2:5;document.getElementById('stars').textContent='★'.repeat(stars)+'☆'.repeat(5-stars);document.getElementById('score').textContent=String(Math.floor(Math.max(score,0))).padStart(6,'0');document.getElementById('speed').textContent=String(Math.round(Math.abs(player.v)/2)).padStart(3,'0')+' MPH';requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script>
+</body>
+</html>
